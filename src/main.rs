@@ -19,6 +19,7 @@ mod games;
 mod health;
 mod response;
 mod riot;
+mod sentry_logs;
 mod telemetry;
 
 use std::net::SocketAddr;

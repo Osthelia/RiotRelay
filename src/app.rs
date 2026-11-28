@@ -93,7 +93,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/health/{game}", get(health::game))
         .layer(CatchPanicLayer::new())
         .layer(middleware::from_fn(log_request))
-        .layer(SentryHttpLayer::new())
+        .layer(SentryHttpLayer::new().enable_transaction())
         .layer(NewSentryLayer::<Request<Body>>::new_from_top())
         .with_state(state)
 }

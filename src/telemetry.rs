@@ -16,6 +16,8 @@ use tracing_subscriber::{
     util::SubscriberInitExt,
 };
 
+use crate::sentry_logs::SentryLogLayer;
+
 /// Log target of the one line written per request.
 pub const ACCESS_LOG: &str = "access";
 /// Name of the span holding a request's log fields.
@@ -24,10 +26,44 @@ pub const REQUEST_SPAN: &str = "request";
 const DEFAULT_FILTER: &str = "info,sqlx=warn";
 
 /// Starts Sentry, enabled when `SENTRY_DSN` is set (`SENTRY_ENVIRONMENT` is
-/// read too). Events are flushed when the guard is dropped.
+/// read too). `SENTRY_TRACES_SAMPLE_RATE` is the share of requests whose
+/// performance is traced, all of them by default, health checks excepted. Events
+/// are flushed when the guard is dropped.
 pub fn init_sentry() -> sentry::ClientInitGuard {
     let version = std::env::var("APP_VERSION").unwrap_or_else(|_| "dev".to_string());
-    sentry::init(sentry::ClientOptions::new().release(format!("riot_relay@{version}")))
+    let traces = std::env::var("SENTRY_TRACES_SAMPLE_RATE").ok();
+    let rate = sample_rate(traces.as_deref());
+    sentry::init(
+        sentry::ClientOptions::new()
+            .release(format!("riot_relay@{version}"))
+            .traces_sampler(move |ctx| trace_rate(ctx.name(), ctx.sampled(), rate)),
+    )
+}
+
+/// The share of the transaction `name` to trace. Health checks never are, and
+/// the decision of a calling service is otherwise followed.
+fn trace_rate(name: &str, caller: Option<bool>, rate: f32) -> f32 {
+    // Transactions are named after the method and the route.
+    let health = name
+        .split_once(' ')
+        .is_some_and(|(_, route)| route.starts_with("/health"));
+    if health {
+        0.0
+    } else {
+        caller.map_or(rate, f32::from)
+    }
+}
+
+/// A rate between 0 and 1, 1 when unset. Panics on anything else.
+fn sample_rate(value: Option<&str>) -> f32 {
+    match value.map(str::trim).filter(|value| !value.is_empty()) {
+        None => 1.0,
+        Some(value) => value
+            .parse()
+            .ok()
+            .filter(|rate| (0.0..=1.0).contains(rate))
+            .unwrap_or_else(|| panic!("SENTRY_TRACES_SAMPLE_RATE must be between 0 and 1")),
+    }
 }
 
 /// Writes logs to stdout (`RUST_LOG` filters them, `LOG_FORMAT=json` makes them
@@ -56,10 +92,15 @@ pub fn init_logs() {
         *metadata.level() <= Level::INFO
     }));
 
+    // Sent whatever `RUST_LOG` says. Successful health checks, written at the
+    // debug level, are left out.
+    let logs = SentryLogLayer.with_filter(LevelFilter::INFO);
+
     tracing_subscriber::registry()
         .with(output.with_filter(output_filter(&filter)))
         .with(errors)
         .with(breadcrumbs)
+        .with(logs)
         .init();
 }
 
@@ -92,6 +133,21 @@ mod tests {
         fn flush(&mut self) -> std::io::Result<()> {
             Ok(())
         }
+    }
+
+    #[test]
+    fn every_request_is_traced_by_default() {
+        assert_eq!(sample_rate(None), 1.0);
+        assert_eq!(sample_rate(Some("")), 1.0);
+        assert_eq!(sample_rate(Some("0.25")), 0.25);
+    }
+
+    #[test]
+    fn health_checks_are_never_traced() {
+        assert_eq!(trace_rate("GET /health", None, 1.0), 0.0);
+        assert_eq!(trace_rate("GET /health/{game}", Some(true), 1.0), 0.0);
+        assert_eq!(trace_rate("GET /val/matches/{id}", None, 0.5), 0.5);
+        assert_eq!(trace_rate("GET /val/matches/{id}", Some(false), 0.5), 0.0);
     }
 
     #[test]

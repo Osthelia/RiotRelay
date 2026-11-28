@@ -98,6 +98,7 @@ A League route without a League API key answers `503` with `league_not_configure
 | `LOG_FORMAT` | `json` for structured logs, text otherwise |
 | `SENTRY_DSN` | Optional, enables Sentry |
 | `SENTRY_ENVIRONMENT` | Optional Sentry environment, default `production` for release builds |
+| `SENTRY_TRACES_SAMPLE_RATE` | Optional share of requests whose performance is traced, from `0` to `1`, default `1` |
 
 At least one auth key and one Riot API key are required, and platforms cannot share an auth key.
 
@@ -130,7 +131,13 @@ The level follows the status: `INFO`, `WARN` from 400, `ERROR` from 500. Calls t
 
 Failed health checks are logged like any request. `RUST_LOG=info,sqlx=warn,access=debug` also shows the successful ones.
 
-With `SENTRY_DSN` set, errors and panics are sent to Sentry, tagged with `platform` and `request_id`, with the previous logs of the request as breadcrumbs. These include Riot IDs and PUUIDs.
+With `SENTRY_DSN` set, Sentry also receives:
+
+- **Logs**: every `INFO`, `WARN` and `ERROR` line with the fields above, including one line for every request, except successful health checks. `RUST_LOG` does not filter them.
+- **Performance**: one transaction per request, except health checks. `SENTRY_TRACES_SAMPLE_RATE` lowers the share.
+- **Errors and panics**: tagged with `platform` and `request_id`, with the previous logs of the request as breadcrumbs.
+
+This data includes Riot IDs, PUUIDs, request bodies and caller addresses.
 
 ## ⚠️ Usage
 
