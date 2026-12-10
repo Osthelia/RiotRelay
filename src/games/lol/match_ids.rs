@@ -16,6 +16,7 @@ use serde_json::Value;
 use super::valid_region;
 use crate::app::AppState;
 use crate::game::Game;
+use crate::games::valid_puuid;
 use crate::response::{bad_request, not_configured};
 use crate::riot;
 
@@ -52,14 +53,6 @@ pub async fn get_by_puuid(
         BYPASS,
         valid_match_ids_body,
     )
-}
-
-/// Riot PUUIDs are 78 characters of `A-Za-z0-9_-`.
-fn valid_puuid(puuid: &str) -> bool {
-    (1..=100).contains(&puuid.len())
-        && puuid
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
 fn valid_match_ids_body(body: &str) -> bool {

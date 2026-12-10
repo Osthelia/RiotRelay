@@ -11,11 +11,11 @@ use axum::{
     http::{HeaderValue, StatusCode},
     response::Response,
 };
-use serde_json::Value;
 
 use super::valid_region;
 use crate::app::AppState;
 use crate::game::Game;
+use crate::games::{valid_account_body, valid_riot_id};
 use crate::response::{bad_request, db_error, json_response, not_configured};
 use crate::riot::{self, RiotFetch};
 
@@ -82,24 +82,10 @@ fn account_host(region: &str) -> &str {
     if region == "sea" { "asia" } else { region }
 }
 
-fn valid_riot_id(game_name: &str, tag_line: &str) -> bool {
-    (3..=16).contains(&game_name.chars().count())
-        // Control characters are refused by PostgreSQL (NUL) or stripped from
-        // URLs (tab, newlines), which would let `..` through.
-        && !game_name.contains(|c: char| c == '#' || c == '/' || c.is_control())
-        && (3..=5).contains(&tag_line.chars().count())
-        && tag_line.chars().all(char::is_alphanumeric)
-}
-
 /// Riot IDs are case-insensitive, and the account service is global, so the
 /// cache key is the lowercased name and tag without the region.
 fn riot_id_cache_key(game_name: &str, tag_line: &str) -> (String, String) {
     (game_name.to_lowercase(), tag_line.to_lowercase())
-}
-
-fn valid_account_body(body: &str) -> bool {
-    serde_json::from_str::<Value>(body)
-        .is_ok_and(|value| value.get("puuid").is_some_and(Value::is_string))
 }
 
 async fn store_lol_account(

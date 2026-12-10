@@ -40,6 +40,8 @@ All endpoints (except the health ones) require an `Authorization` header holding
 | `GET /val/match/{region}/{id}` | Returns the match from cache (`X-Cache: HIT` + `X-Cache-Fetched-At`), or fetches it from Riot and caches it (`X-Cache: MISS`) |
 | `POST /val/match/{region}/{id}/renew` | Fetches the match from Riot again and replaces the cached copy (`X-Cache: RENEWED`). If Riot fails, the old copy is kept (`X-Cache: RENEW-FAILED` + `X-Cache-Preserved: true`) |
 | `POST /val/match/{region}/merge` | Builds one match out of the rounds of several remade matches (see below) |
+| `GET /val/matches/{region}/by-puuid/{puuid}` | Matchlist of a player, as Riot sends it, never cached (`X-Cache: BYPASS`) |
+| `GET /val/account/{region}/by-riot-id/{game_name}/{tag_line}` | Riot account from a Riot ID, never cached. `region` is one of `americas`, `asia`, `europe`, `esports` |
 
 The same routes also answer without the `/val` prefix.
 
